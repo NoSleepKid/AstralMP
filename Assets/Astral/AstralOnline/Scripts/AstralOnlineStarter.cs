@@ -13,6 +13,7 @@ public static class AstralOnlineStarter
             if (scene.name == "AstralOnlineManager")
             {
                 Debug.LogError("Astral Online has already been initialized!");
+                return; // Stop here — don't load the scene again
             }
         }
 

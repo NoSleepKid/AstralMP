@@ -6,8 +6,8 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Astral/AstralOnline/Demo/Scenes/DemoScene.unity
+    guid: 68a4eaff0334bd39c8042f077ae0e03e
   - enabled: 1
     path: Assets/Astral/AstralOnline/Scenes/AstralOnlineManager.unity
     guid: ed5f30c8680a67525bb2d3c653b8bc9d

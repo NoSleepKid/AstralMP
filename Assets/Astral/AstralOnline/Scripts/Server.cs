@@ -4,7 +4,6 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
-using Unity.Android.Types;
 using UnityEngine;
 
 public class Server : MonoBehaviour
@@ -73,6 +72,8 @@ public class Server : MonoBehaviour
     {
         if (!Resources.Load<AstralOnlineConfiguration>("Astral/AstralOnline/AstralMPConfig").enableVoiceChat) return;
         
+        Debug.Log(Resources.Load<AstralOnlineConfiguration>("Astral/AstralOnline/AstralMPConfig").enableVoiceChat);
+        
         using var ms = new MemoryStream(data, 1, data.Length - 1);
         using var br = new BinaryReader(ms);
         ulong senderID = br.ReadUInt64();
@@ -89,10 +90,12 @@ public class Server : MonoBehaviour
                 w.Write(senderID);
                 w.Write(len);
                 w.Write(voice);
-                var bytes = outData.ToArray();
-                _ = u.SendAsync(bytes, bytes.Length, kvp.Key);
+                // Wrap in P packet so client P.U() can deserialize it correctly
+                var packet = new P(M.R, outData.ToArray()).S();
+                _ = u.SendAsync(packet, packet.Length, kvp.Key);
             }
         }
+        
     }
 
     private void HandleRPC(P packet, IPEndPoint from)
@@ -110,13 +113,17 @@ public class Server : MonoBehaviour
         {
             if (idToEndpoint.TryGetValue(id, out var targetEp))
             {
+                // Build the inner payload the client's RPCManager expects
                 using var outData = new MemoryStream();
                 using var w = new BinaryWriter(outData);
                 w.Write(methodName);
                 w.Write(dataLen);
                 w.Write(data);
-                var bytes = outData.ToArray();
-                _ = u.SendAsync(bytes, bytes.Length, targetEp);
+
+                // Wrap in P(M.R) — without this, P.U() on the client reads the
+                // method name bytes as the length field, producing garbage like 1,042,980,796
+                var forwardPacket = new P(M.R, outData.ToArray()).S();
+                _ = u.SendAsync(forwardPacket, forwardPacket.Length, targetEp);
             }
         }
     }

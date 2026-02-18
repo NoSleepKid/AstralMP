@@ -15,4 +15,4 @@ MonoBehaviour:
   enableLocalHost: 1
   enableVoiceChat: 1
   enableTextChat: 1
-  enableAstralReplicator: 0
+  enableAstralReplicator: 1

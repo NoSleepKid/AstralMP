@@ -25,8 +25,6 @@ public class Client : MonoBehaviour
             return;
         }
         Instance = this;
-
-        // Removed DontDestroyOnLoad to allow scene destruction
     }
 
     public async Task StartClient(string serverIP = "127.0.0.1", int serverPort = 7777)
@@ -44,10 +42,22 @@ public class Client : MonoBehaviour
         // wait for ID
         var result = await udp.ReceiveAsync(cts.Token);
         var reply = P.U(result.Buffer);
+
         if (reply.T == M.W)
         {
+            if (reply.D == null || reply.D.Length < 8)
+            {
+                Debug.LogError($"[CLIENT] Welcome packet data too short: {reply.D?.Length ?? 0} bytes, expected 8.");
+                return;
+            }
+
             MyID = BitConverter.ToUInt64(reply.D, 0);
             Debug.Log($"[CLIENT] ID: {MyID}");
+        }
+        else
+        {
+            Debug.LogError($"[CLIENT] Unexpected packet type during handshake: {reply.T}");
+            return;
         }
 
         _ = HeartbeatLoop();
@@ -84,6 +94,11 @@ public class Client : MonoBehaviour
                         int len = br.ReadInt32();
                         byte[] voice = br.ReadBytes(len);
                         VoiceChat.Instance?.ReceiveVoice(senderID, voice);
+                        
+                        
+// In Client.ListenLoop, inside the voice branch:
+                        Debug.Log($"[VOICE] Received voice packet from server, D.Length={msg.D.Length}");
+
                     }
                     else
                         RPCManager.Instance?.HandleRPC(msg);
@@ -91,6 +106,8 @@ public class Client : MonoBehaviour
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { Debug.LogError($"[CLIENT] ListenLoop error: {ex}"); }
+            
+            
         }
     }
 
@@ -112,7 +129,7 @@ public class Client : MonoBehaviour
     {
         if (!Resources.Load<AstralOnlineConfiguration>("Astral/AstralOnline/AstralMPConfig").enableVoiceChat) return;
         
-        const int MaxPacket = 256; // prevent UDP MTU issues
+        const int MaxPacket = 256;
         for (int i = 0; i < pcm.Length; i += MaxPacket)
         {
             int len = Math.Min(MaxPacket, pcm.Length - i);
@@ -126,6 +143,9 @@ public class Client : MonoBehaviour
             var bytes = packet.S();
             _ = udp.SendAsync(bytes, bytes.Length, server);
         }
+        
+        // In Client.SendVoice, before the send loop:
+        Debug.Log($"[VOICE] Sending {pcm.Length} bytes");
     }
 
     private void OnDestroy() => Shutdown();

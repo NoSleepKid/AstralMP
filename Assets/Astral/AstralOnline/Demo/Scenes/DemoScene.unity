@@ -392,7 +392,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2034095710}
-  - component: {fileID: 2034095709}
+  - component: {fileID: 2034095711}
   m_Layer: 0
   m_Name: TestingSceneManager
   m_TagString: Untagged
@@ -400,18 +400,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &2034095709
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2034095708}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5511ac452b5f896ac890ee9c7bce9683, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TestingSceneManager
 --- !u!4 &2034095710
 Transform:
   m_ObjectHideFlags: 0
@@ -427,6 +415,18 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2034095711
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2034095708}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8aeb6261f4b0e4a3a8cc569e799e7c93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TestingSceneManager
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

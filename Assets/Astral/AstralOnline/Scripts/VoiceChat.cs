@@ -156,34 +156,4 @@ public class VoiceChat : MonoBehaviour
             if (pv.source != null) Destroy(pv.source.gameObject);
         players.Clear();
     }
-
-    // ---------- BEep BROADCAST ----------
-    public void SendBeep(float durationSeconds = 0.2f, float frequency = 1000f)
-    {
-        int samplesCount = (int)(SampleRate * durationSeconds);
-        float[] beepPcm = new float[samplesCount];
-
-        // generate sine wave beep
-        for (int i = 0; i < samplesCount; i++)
-            beepPcm[i] = Mathf.Sin(2 * Mathf.PI * frequency * i / SampleRate) * 0.5f;
-
-        var opusBuffer = new byte[400];
-        int offset = 0;
-
-        while (offset < samplesCount)
-        {
-            int chunkSize = Mathf.Min(FrameSize, samplesCount - offset);
-            int encoded = encoder.Encode(beepPcm, offset, chunkSize, opusBuffer, 0, opusBuffer.Length);
-            byte[] outBytes = new byte[encoded];
-            Array.Copy(opusBuffer, outBytes, encoded);
-
-            Client.Instance?.SendVoice(MyID, outBytes);
-            offset += chunkSize;
-        }
-    }
-
-    private void Update()
-    {
-        SendBeep(0.5f);
-    }
 }
