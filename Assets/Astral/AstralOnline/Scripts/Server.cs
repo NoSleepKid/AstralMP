@@ -13,12 +13,12 @@ public class Server : MonoBehaviour
     private Dictionary<ulong, IPEndPoint> idToEndpoint = new();
     private Dictionary<IPEndPoint, DateTime> lastSeen = new();
     private const float TIMEOUT = 15f;
-    private System.Random rng = new();
+    private System.Random rng = new System.Random();
 
     public async Task Run()
     {
         u = new UdpClient(7777);
-        Debug.Log("[SERVER] Listening on 7777");
+        Debug.Log("[SERVER] Listening on port 7777");
         _ = CleanupLoop();
 
         while (true)
@@ -35,8 +35,8 @@ public class Server : MonoBehaviour
                 {
                     if (endpointToId.TryGetValue(ep, out ulong existingId))
                     {
-                        var pktBytes = new P(M.W, BitConverter.GetBytes(existingId)).S();
-                        await u.SendAsync(pktBytes, pktBytes.Length, ep);
+                        var pkt = new P(M.W, BitConverter.GetBytes(existingId)).S();
+                        await u.SendAsync(pkt, pkt.Length, ep);
                         continue;
                     }
 
@@ -54,48 +54,66 @@ public class Server : MonoBehaviour
 
                     var newIdPacket = new P(M.W, BitConverter.GetBytes(id)).S();
                     await u.SendAsync(newIdPacket, newIdPacket.Length, ep);
-                    Debug.Log($"[SERVER] NEW CONNECT {id} ({ep})");
+                    Debug.Log($"[SERVER] New client connected: ID {id} from {ep}");
                 }
-                else if (msg.T == M.R && msg.D.Length > 0)
+                else if (msg.T == M.R)
                 {
-                    if (msg.D[0] == 5) // voice
+                    if (msg.D.Length > 0 && msg.D[0] == 5)
                         ForwardVoice(msg.D);
                     else
                         HandleRPC(msg, ep);
                 }
             }
-            catch (Exception ex) { Debug.LogError($"[SERVER] Error: {ex}"); }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[SERVER] Main loop error: {ex.Message}");
+            }
         }
     }
 
     private void ForwardVoice(byte[] data)
     {
-        if (!Resources.Load<AstralOnlineConfiguration>("Astral/AstralOnline/AstralMPConfig").enableVoiceChat) return;
-        
-        Debug.Log(Resources.Load<AstralOnlineConfiguration>("Astral/AstralOnline/AstralMPConfig").enableVoiceChat);
-        
+        var config = Resources.Load<AstralOnlineConfiguration>("Astral/AstralOnline/AstralMPConfig");
+        if (config == null || !config.enableVoiceChat) 
+        {
+            Debug.LogWarning("[SERVER] Voice chat disabled in config");
+            return;
+        }
+
         using var ms = new MemoryStream(data, 1, data.Length - 1);
         using var br = new BinaryReader(ms);
         ulong senderID = br.ReadUInt64();
         int len = br.ReadInt32();
         byte[] voice = br.ReadBytes(len);
 
-        foreach (var kvp in endpointToId)
+        Debug.Log($"[SERVER] Voice from {senderID} | size {len} | known clients: {idToEndpoint.Count}");
+
+        foreach (var kv in idToEndpoint)
         {
-            if (kvp.Value != senderID)
+            Debug.Log($"[SERVER] Known client: ID {kv.Key} at {kv.Value}");
+        }
+
+        int forwarded = 0;
+        foreach (var kvp in idToEndpoint)
+        {
+            if (kvp.Key != senderID)
             {
+                Debug.Log($"[SERVER] Forwarding to ID {kvp.Key} at {kvp.Value}");
+
                 using var outData = new MemoryStream();
                 using var w = new BinaryWriter(outData);
                 w.Write((byte)5);
                 w.Write(senderID);
                 w.Write(len);
                 w.Write(voice);
-                // Wrap in P packet so client P.U() can deserialize it correctly
+
                 var packet = new P(M.R, outData.ToArray()).S();
-                _ = u.SendAsync(packet, packet.Length, kvp.Key);
+                _ = u.SendAsync(packet, packet.Length, kvp.Value);
+                forwarded++;
             }
         }
-        
+
+        Debug.Log($"[SERVER] Forwarded to {forwarded} clients");
     }
 
     private void HandleRPC(P packet, IPEndPoint from)
@@ -113,15 +131,12 @@ public class Server : MonoBehaviour
         {
             if (idToEndpoint.TryGetValue(id, out var targetEp))
             {
-                // Build the inner payload the client's RPCManager expects
                 using var outData = new MemoryStream();
                 using var w = new BinaryWriter(outData);
                 w.Write(methodName);
                 w.Write(dataLen);
                 w.Write(data);
 
-                // Wrap in P(M.R) — without this, P.U() on the client reads the
-                // method name bytes as the length field, producing garbage like 1,042,980,796
                 var forwardPacket = new P(M.R, outData.ToArray()).S();
                 _ = u.SendAsync(forwardPacket, forwardPacket.Length, targetEp);
             }
@@ -144,7 +159,7 @@ public class Server : MonoBehaviour
             {
                 if (endpointToId.TryGetValue(ep, out var id))
                 {
-                    Debug.Log($"[SERVER] DISCONNECT {id} ({ep}) — TIMEOUT");
+                    Debug.Log($"[SERVER] Client timeout disconnect: ID {id} from {ep}");
                     endpointToId.Remove(ep);
                     idToEndpoint.Remove(id);
                 }
@@ -153,5 +168,8 @@ public class Server : MonoBehaviour
         }
     }
 
-    private void OnDestroy() => u?.Close();
+    private void OnDestroy()
+    {
+        u?.Close();
+    }
 }

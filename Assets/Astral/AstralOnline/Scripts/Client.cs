@@ -18,7 +18,6 @@ public class Client : MonoBehaviour
 
     private void Awake()
     {
-        // Only allow one instance in the scene at a time
         if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
@@ -34,29 +33,29 @@ public class Client : MonoBehaviour
         running = true;
         server = new IPEndPoint(IPAddress.Parse(serverIP), serverPort);
 
-        // send connect packet
         var ask = new P(M.C);
         var askBytes = ask.S();
         await udp.SendAsync(askBytes, askBytes.Length, server);
 
-        // wait for ID
-        var result = await udp.ReceiveAsync(cts.Token);
-        var reply = P.U(result.Buffer);
-
-        if (reply.T == M.W)
+        try
         {
-            if (reply.D == null || reply.D.Length < 8)
+            var result = await udp.ReceiveAsync(cts.Token);
+            var reply = P.U(result.Buffer);
+
+            if (reply.T == M.W && reply.D.Length >= 8)
             {
-                Debug.LogError($"[CLIENT] Welcome packet data too short: {reply.D?.Length ?? 0} bytes, expected 8.");
+                MyID = BitConverter.ToUInt64(reply.D, 0);
+                Debug.Log($"[CLIENT] Connected with ID: {MyID}");
+            }
+            else
+            {
+                Debug.LogError($"[CLIENT] Handshake failed: type={reply.T}, data length={reply.D?.Length ?? 0}");
                 return;
             }
-
-            MyID = BitConverter.ToUInt64(reply.D, 0);
-            Debug.Log($"[CLIENT] ID: {MyID}");
         }
-        else
+        catch (Exception ex)
         {
-            Debug.LogError($"[CLIENT] Unexpected packet type during handshake: {reply.T}");
+            Debug.LogError($"[CLIENT] Handshake receive failed: {ex.Message}");
             return;
         }
 
@@ -70,7 +69,8 @@ public class Client : MonoBehaviour
         while (running && !cts.IsCancellationRequested)
         {
             var hbBytes = hb.S();
-            await udp.SendAsync(hbBytes, hbBytes.Length, server);
+            try { await udp.SendAsync(hbBytes, hbBytes.Length, server); }
+            catch { }
             await Task.Delay(5000, cts.Token);
         }
     }
@@ -86,32 +86,32 @@ public class Client : MonoBehaviour
 
                 if (msg.T == M.R)
                 {
-                    if (msg.D.Length > 0 && msg.D[0] == 5)
+                    Debug.Log($"[CLIENT {MyID}] Received R packet | D.Length = {msg.D.Length} | First byte = {(msg.D.Length > 0 ? msg.D[0] : -1)}");
+
+                    if (msg.D.Length > 0 && msg.D[0] == 5) // voice
                     {
                         using var ms = new MemoryStream(msg.D, 1, msg.D.Length - 1);
                         using var br = new BinaryReader(ms);
                         ulong senderID = br.ReadUInt64();
                         int len = br.ReadInt32();
                         byte[] voice = br.ReadBytes(len);
-                        VoiceChat.Instance?.ReceiveVoice(senderID, voice);
-                        
-                        
-// In Client.ListenLoop, inside the voice branch:
-                        Debug.Log($"[VOICE] Received voice packet from server, D.Length={msg.D.Length}");
 
+                        Debug.Log($"[CLIENT {MyID}] Decoded voice from {senderID} | size {voice.Length}");
+                        VoiceChat.Instance?.ReceiveVoice(senderID, voice);
                     }
                     else
+                    {
+                        Debug.Log($"[CLIENT {MyID}] RPC packet received");
                         RPCManager.Instance?.HandleRPC(msg);
+                    }
                 }
             }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex) { Debug.LogError($"[CLIENT] ListenLoop error: {ex}"); }
-            
-            
+            catch (Exception ex) { Debug.LogError($"[CLIENT] Listen error: {ex.Message}"); }
         }
     }
 
-    public async void SendRPC(string methodName, byte[] data, List<ulong> targets)
+    public void SendRPC(string methodName, byte[] data, List<ulong> targets)
     {
         using var m = new MemoryStream();
         using var w = new BinaryWriter(m);
@@ -120,32 +120,27 @@ public class Client : MonoBehaviour
         w.Write(methodName);
         w.Write(data.Length);
         w.Write(data);
+
         var packet = new P(M.R, m.ToArray());
         var bytes = packet.S();
         _ = udp.SendAsync(bytes, bytes.Length, server);
     }
 
-    public async void SendVoice(ulong senderID, byte[] pcm)
+    public void SendVoice(ulong senderID, byte[] opusData)
     {
-        if (!Resources.Load<AstralOnlineConfiguration>("Astral/AstralOnline/AstralMPConfig").enableVoiceChat) return;
-        
-        const int MaxPacket = 256;
-        for (int i = 0; i < pcm.Length; i += MaxPacket)
-        {
-            int len = Math.Min(MaxPacket, pcm.Length - i);
-            using var m = new MemoryStream();
-            using var w = new BinaryWriter(m);
-            w.Write((byte)5);
-            w.Write(senderID);
-            w.Write(len);
-            w.Write(pcm, i, len);
-            var packet = new P(M.R, m.ToArray());
-            var bytes = packet.S();
-            _ = udp.SendAsync(bytes, bytes.Length, server);
-        }
-        
-        // In Client.SendVoice, before the send loop:
-        Debug.Log($"[VOICE] Sending {pcm.Length} bytes");
+        var config = Resources.Load<AstralOnlineConfiguration>("Astral/AstralOnline/AstralMPConfig");
+        if (config == null || !config.enableVoiceChat) return;
+
+        using var m = new MemoryStream();
+        using var w = new BinaryWriter(m);
+        w.Write((byte)5);
+        w.Write(senderID);
+        w.Write(opusData.Length);
+        w.Write(opusData);
+
+        var packet = new P(M.R, m.ToArray());
+        var bytes = packet.S();
+        _ = udp.SendAsync(bytes, bytes.Length, server);
     }
 
     private void OnDestroy() => Shutdown();
@@ -156,6 +151,7 @@ public class Client : MonoBehaviour
         running = false;
         cts?.Cancel();
         try { udp?.Close(); } catch { }
+        udp = null;
         if (Instance == this) Instance = null;
     }
 }

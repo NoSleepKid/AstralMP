@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6ae5cdc160362a527adfa23a78df5b05, type: 3}
   m_Name: AstralMPConfig
   m_EditorClassIdentifier: Assembly-CSharp::AstralOnlineConfiguration
-  enableLocalHost: 1
+  enableLocalHost: 0
   enableVoiceChat: 1
   enableTextChat: 1
   enableAstralReplicator: 1
